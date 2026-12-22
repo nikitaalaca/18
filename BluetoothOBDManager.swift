@@ -455,6 +455,7 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
     private func flushQueueIfReady() {
         guard isConnected, let char = writeChar, let peripheral = connectedPeripheral else { return }
         guard pendingCommand == nil else {
+            // Защита от зависания очереди при молчании клона ELM327
             if Date().timeIntervalSince(lastCommandSentAt) > 2.2 {
                 pendingCommand = nil
             } else {
@@ -498,8 +499,10 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
         rxBuffer += incoming.replacingOccurrences(of: "\0", with: "")
         rawBufferPreview = String(rxBuffer.suffix(160))
 
+        // Разбираем полные строки по \r, \n или приглашению '>'
         let delims = CharacterSet(charactersIn: "\r\n>")
         var parts = rxBuffer.components(separatedBy: delims)
+        // Последний фрагмент может быть неполным — оставляем в буфере
         rxBuffer = parts.popLast() ?? ""
 
         for rawLine in parts {
@@ -516,16 +519,19 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
     }
 
     private func parseLine(_ line: String) {
+        // Версия чипа
         if line.contains("ELM327") || line.contains("OBDII") || line.contains("STN") || line.contains("VLINK") {
             adapterChipInfo = line
             return
         }
 
+        // Номер протокола
         if line.hasPrefix("AUTO,") || line.contains("ISO 14230") || line.contains("ISO 15765") || line.contains("ISO 9141") || line.contains("SAE J1850") {
             activeProtocolName = line
             return
         }
 
+        // Ошибки шины / автоперебор протокола для совместимости со всеми клонами
         if line.contains("NO DATA") || line.contains("BUS INIT: ...ERROR") || line.contains("ERR") || line.contains("UNABLE TO CONNECT") {
             noDataStreak += 1
             if isInitializingProtocol && noDataStreak >= 3 {
@@ -540,6 +546,7 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
             return
         }
 
+        // Строгий парсер ATRV (отсекает 327.00V и мусор из hex-ответов)
         if let v = parseStrictVoltage(line) {
             adapterVoltage = v
             if voltage == nil { voltage = v }
@@ -547,9 +554,11 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
             return
         }
 
+        // Очищаем пробелы для hex-PID
         let hex = line.replacingOccurrences(of: " ", with: "")
         guard hex.count >= 4 else { return }
 
+        // Поддерживаемые PID (41 00 ...)
         if let idx = hex.range(of: "4100")?.lowerBound {
             let payload = String(hex[idx...].dropFirst(4))
             if payload.count >= 8, let mask = UInt32(payload.prefix(8), radix: 16) {
@@ -560,6 +569,7 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
             return
         }
 
+        // Разбор Mode 01 ответов
         if let range = hex.range(of: "41") {
             let body = String(hex[range.lowerBound...].dropFirst(2))
             guard body.count >= 2 else { return }
@@ -573,13 +583,14 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
             return
         }
 
+        // DTC Mode 03
         if hex.hasPrefix("43") {
             let payload = String(hex.dropFirst(2))
             parseDTC(payload: payload)
         }
     }
 
-    private func parseStrictVoltage(_ line: String) -> Double? {
+        private func parseStrictVoltage(_ line: String) -> Double? {
         if line.hasPrefix("41") || line.hasPrefix("43") || line.contains("AT") || line.contains("ELM") {
             return nil
         }
@@ -602,7 +613,7 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
         return val
     }
 
-    private func extractBytes(from hex: String) -> [UInt8] {
+private func extractBytes(from hex: String) -> [UInt8] {
         var result: [UInt8] = []
         var i = hex.startIndex
         while hex.distance(from: i, to: hex.endIndex) >= 2 {
@@ -632,48 +643,48 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
 
     private func applyPID(pid: String, bytes: [UInt8]) {
         switch pid {
-        case "04":
+        case "04": // Engine Load
             engineLoadPct = Double(bytes[0]) * 100.0 / 255.0
-        case "05":
+        case "05": // Coolant
             coolant = Double(bytes[0]) - 40.0
-        case "06":
+        case "06": // STFT
             stftPct = (Double(bytes[0]) - 128.0) * 100.0 / 128.0
-        case "07":
+        case "07": // LTFT
             ltftPct = (Double(bytes[0]) - 128.0) * 100.0 / 128.0
-        case "0B":
+        case "0B": // MAP
             mapKpa = Double(bytes[0])
-        case "0C":
+        case "0C": // RPM
             if bytes.count >= 2 {
                 rpm = (Double(bytes[0]) * 256.0 + Double(bytes[1])) / 4.0
             }
-        case "0D":
+        case "0D": // Speed
             speedKmh = Double(bytes[0])
-        case "0E":
+        case "0E": // Timing advance
             timingAdvanceDeg = Double(bytes[0]) / 2.0 - 64.0
-        case "0F":
+        case "0F": // IAT
             intakeTempC = Double(bytes[0]) - 40.0
-        case "10":
+        case "10": // MAF
             if bytes.count >= 2 {
                 mafGs = (Double(bytes[0]) * 256.0 + Double(bytes[1])) / 100.0
             }
-        case "11":
+        case "11": // TPS
             throttlePct = Double(bytes[0]) * 100.0 / 255.0
-        case "1F":
+        case "1F": // Runtime
             if bytes.count >= 2 {
                 runtimeSec = Int(bytes[0]) * 256 + Int(bytes[1])
             }
-        case "2F":
+        case "2F": // Fuel level
             fuelLevelPct = Double(bytes[0]) * 100.0 / 255.0
-        case "33":
+        case "33": // Baro
             baroKpa = Double(bytes[0])
-        case "42":
+        case "42": // ECU Voltage
             if bytes.count >= 2 {
                 let v = (Double(bytes[0]) * 256.0 + Double(bytes[1])) / 1000.0
                 if (5.0...18.5).contains(v) {
                     voltage = v
                 }
             }
-        case "46":
+        case "46": // Ambient temp
             ambientTempC = Double(bytes[0]) - 40.0
         default:
             break
@@ -834,6 +845,7 @@ extension BluetoothOBDManager: CBCentralManagerDelegate, CBPeripheralDelegate {
                 peripheral.setNotifyValue(true, for: c)
             }
             if c.properties.contains(.write) || c.properties.contains(.writeWithoutResponse) {
+                // Предпочитаем характеристики серийного моста ELM327 BLE (FFF2 / AE01 / 2AF1)
                 let uuid = c.uuid.uuidString.uppercased()
                 if writeChar == nil || uuid.contains("FFF2") || uuid.contains("AE01") || uuid.contains("2AF1") {
                     writeChar = c
