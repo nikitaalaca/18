@@ -1,0 +1,62 @@
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # project.yml ждёт исходники в папке VAZ_DRIVE/.
+      # Если .swift-файлы лежат в корне репозитория — переложим их сами.
+      - name: Put sources where project.yml expects them
+        run: |
+          mkdir -p VAZ_DRIVE
+          shopt -s nullglob
+          for f in *.swift; do mv "$f" VAZ_DRIVE/; done
+          ls -R VAZ_DRIVE
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          xcodegen generate
+
+      - name: Build (unsigned, Release)
+        run: |
+          xcodebuild -quiet \
+            -project VAZ_DRIVE.xcodeproj \
+            -scheme VAZ_DRIVE \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name "*.app" -type d | head -n 1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          rm -rf Payload VAZ_DRIVE.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry VAZ_DRIVE.ipa Payload
+          ls -lh VAZ_DRIVE.ipa
+
+      # archive: false — файл скачивается сразу как VAZ_DRIVE.ipa, без zip-обёртки
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          path: VAZ_DRIVE.ipa
+          archive: false
