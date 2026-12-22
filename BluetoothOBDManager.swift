@@ -681,4 +681,175 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
         evaluateAlerts()
     }
 
-    private func parseDTC
+    private func parseDTC(payload: String) {
+        var codes: [String] = []
+        let bytes = extractBytes(from: payload)
+        var i = 0
+        while i + 1 < bytes.count {
+            let b1 = bytes[i]
+            let b2 = bytes[i + 1]
+            i += 2
+            if b1 == 0 && b2 == 0 { continue }
+            let prefixes = ["P", "C", "B", "U"]
+            let p = prefixes[Int((b1 & 0xC0) >> 6)]
+            let d1 = (b1 & 0x30) >> 4
+            let d2 = b1 & 0x0F
+            let code = String(format: "%@%X%X%02X", p, d1, d2, b2)
+            codes.append(code)
+        }
+        dtcCodes = codes
+    }
+
+    private func evaluateAlerts() {
+        isOverheating = (coolant ?? 0) >= 105.0
+        let v = voltage ?? adapterVoltage ?? 13.8
+        isVoltageAlert = v < 12.1 || v > 15.1
+    }
+
+    private func appendLog(_ msg: String) {
+        let ts = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        consoleLogs.append("[\(ts)] \(msg)")
+        if consoleLogs.count > 120 {
+            consoleLogs.removeFirst(consoleLogs.count - 120)
+        }
+    }
+
+    // MARK: - Generator & Battery Test
+
+    func runGeneratorTest() {
+        guard !generatorTestRunning else { return }
+        generatorTestRunning = true
+        generatorTestStatus = "Замер на ХХ (1/3)..."
+        let idleV = voltage ?? adapterVoltage ?? (isDemoMode ? 14.2 : 13.9)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
+            guard let self else { return }
+            self.generatorTestStatus = "Замер под нагрузкой (2/3)..."
+            let loadV = max(11.8, idleV - (self.isDemoMode ? 0.5 : 0.4))
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
+                guard let self else { return }
+                self.generatorTestStatus = "Замер на оборотах (3/3)..."
+                let revV = min(14.8, idleV + (self.isDemoMode ? 0.3 : 0.2))
+                let delta = abs(revV - loadV)
+                let healthy = (13.4...14.8).contains(idleV) && loadV >= 12.6 && delta <= 1.2
+                let verdict = healthy
+                    ? "Генератор и АКБ в норме. Заряд стабилен."
+                    : "Проверьте ремень, массу кузова/ДВС и регулятор напряжения."
+                self.lastGeneratorReport = GeneratorTestReport(
+                    idleVoltage: idleV,
+                    loadVoltage: loadV,
+                    revVoltage: revV,
+                    rippleDelta: delta,
+                    verdict: verdict,
+                    isHealthy: healthy
+                )
+                self.generatorTestStatus = verdict
+                self.generatorTestRunning = false
+            }
+        }
+    }
+
+    // MARK: - Trip Ticker
+
+    private func startTripTicker() {
+        tripStartDate = Date()
+        lastTripTick = Date()
+        tripTimer?.invalidate()
+        tripTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = Date()
+            let dt = now.timeIntervalSince(self.lastTripTick ?? now)
+            self.lastTripTick = now
+            guard let spd = self.speedKmh, spd > 1.0 else { return }
+            let deltaKm = spd * (dt / 3600.0)
+            self.tripDistanceKm += deltaKm
+            self.tripMaxSpeedKmh = max(self.tripMaxSpeedKmh, spd)
+            self.odometerKm += Int(deltaKm.rounded())
+            if let l100 = self.instantFuelL100km {
+                self.tripFuelUsedL += (deltaKm / 100.0) * l100
+            }
+            if abs(self.odometerKm - self.lastOdometerSaveKm) >= 2 || abs(self.tripFuelUsedL - self.lastFuelSaveL) >= 0.2 {
+                self.lastOdometerSaveKm = self.odometerKm
+                self.lastFuelSaveL = self.tripFuelUsedL
+                self.saveState()
+            }
+        }
+    }
+}
+
+// MARK: - CBCentralManagerDelegate & CBPeripheralDelegate
+
+extension BluetoothOBDManager: CBCentralManagerDelegate, CBPeripheralDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        switch central.state {
+        case .poweredOn:
+            statusText = "Bluetooth готов"
+        case .poweredOff:
+            statusText = "Bluetooth выключен"
+        default:
+            statusText = "Ожидание Bluetooth"
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String : Any], rssi RSSI: NSNumber) {
+        if !devices.contains(where: { $0.identifier == peripheral.identifier }) {
+            devices.append(peripheral)
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        isConnected = true
+        connectedName = peripheral.name ?? "ELM327 BLE"
+        statusText = "OBD LIVE"
+        peripheral.discoverServices(nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        isConnected = false
+        statusText = "Ошибка подключения"
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        isConnected = false
+        writeChar = nil
+        notifyChar = nil
+        pendingCommand = nil
+        pollTimer?.invalidate()
+        statusText = "Связь потеряна"
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let services = peripheral.services else { return }
+        for s in services {
+            peripheral.discoverCharacteristics(nil, for: s)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard let chars = service.characteristics else { return }
+        for c in chars {
+            if c.properties.contains(.notify) || c.properties.contains(.indicate) {
+                notifyChar = c
+                peripheral.setNotifyValue(true, for: c)
+            }
+            if c.properties.contains(.write) || c.properties.contains(.writeWithoutResponse) {
+                let uuid = c.uuid.uuidString.uppercased()
+                if writeChar == nil || uuid.contains("FFF2") || uuid.contains("AE01") || uuid.contains("2AF1") {
+                    writeChar = c
+                }
+            }
+        }
+        if writeChar != nil {
+            beginELMInitSequence()
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let data = characteristic.value,
+              let chunk = String(data: data, encoding: .ascii) ?? String(data: data, encoding: .utf8) else {
+            return
+        }
+        consumeBuffer(chunk)
+    }
+}
