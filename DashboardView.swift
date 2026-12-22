@@ -437,7 +437,7 @@ struct DashboardView: View {
             VStack(spacing: 10) {
                 HStack {
                     TextField("Команда (например ATRV)", text: $customCommand).textFieldStyle(.roundedBorder)
-                    Button("Отправить") { obd.sendCustomCommand(customCommand) }.buttonStyle(.borderedProminent).tint(accent)
+                    Button("Отправить") { obd.sendRawCommand(customCommand) }.buttonStyle(.borderedProminent).tint(accent)
                 }.padding(.horizontal)
                 List(obd.consoleLog.reversed(), id: \.self) { line in Text(line).font(.system(size: 11, design: .monospaced)) }
             }

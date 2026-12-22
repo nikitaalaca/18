@@ -390,6 +390,10 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
 
     // MARK: - Universal ELM327 Init & Polling
 
+    func sendCustomCommand(_ cmd: String) {
+        sendRawCommand(cmd)
+    }
+
     func sendRawCommand(_ cmd: String) {
         let trimmed = cmd.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !trimmed.isEmpty else { return }
