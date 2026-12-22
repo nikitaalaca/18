@@ -597,7 +597,7 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
         }
         let cleaned = line.replacingOccurrences(of: "V", with: "").trimmingCharacters(in: .whitespaces)
         // Должно быть чистое число вида 12.6 или 14.12
-        let pattern = "^[0-9]{1,2}(\.[0-9]{1,2})?$"
+        let pattern = "^[0-9]{1,2}(\\\.[0-9]{1,2})?$"
         guard cleaned.range(of: pattern, options: .regularExpression) != nil,
               let val = Double(cleaned),
               (5.0...18.5).contains(val) else {
