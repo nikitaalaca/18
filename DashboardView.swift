@@ -99,9 +99,7 @@ struct DashboardView: View {
     }
     private let carPlayOrange = Color(red: 1.0, green: 0.34, blue: 0.08)
 
-    // ИСПРАВЛЕНО: итерируемся по индексам [DriveProfile].indices — тип Element = Int,
-    // он Hashable всегда. Требований к DriveProfile (Hashable/Equatable) ForEach
-    // больше не предъявляет.
+    // Список профилей для ForEach по индексам (DriveProfile не обязан быть Hashable)
     private var driveProfileList: [DriveProfile] {
         Array(DriveProfile.allCases)
     }
@@ -390,6 +388,7 @@ struct DashboardView: View {
         let unreadCount = messages.filter(\.unread).count
         let dtcSubtitle = obd.dtcCodes.isEmpty ? "Ошибок: 0" : "Ошибок: \(obd.dtcCodes.count)"
         let tileIconBox: CGFloat = min(54, max(38, height * 0.14))
+        let profiles = driveProfileList
 
         return VStack(spacing: 10) {
             LazyVGrid(columns: columns, spacing: 10) {
@@ -441,9 +440,10 @@ struct DashboardView: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 6) {
-                    // ИСПРАВЛЕНО: итерация по индексам — DriveProfile не обязан быть Hashable
-                    ForEach(driveProfileList.indices, id: \.self) { idx in
-                        let profile = driveProfileList[idx]
+                    // ИСПРАВЛЕНО: Range-литерал 0..<count — Element = Int (Hashable),
+                    // DriveProfile больше ничем не ограничен
+                    ForEach(0..<profiles.count, id: \.self) { idx in
+                        let profile = profiles[idx]
                         let active = obd.activeProfile == profile
                         Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) { obd.setProfile(profile) }
@@ -815,7 +815,8 @@ struct DashboardView: View {
     }
 
     private var home: some View {
-        ScrollView(showsIndicators: false) {
+        let profiles = driveProfileList
+        return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -834,9 +835,9 @@ struct DashboardView: View {
                 }
 
                 HStack(spacing: 6) {
-                    // ИСПРАВЛЕНО: итерация по индексам — DriveProfile не обязан быть Hashable
-                    ForEach(driveProfileList.indices, id: \.self) { idx in
-                        let profile = driveProfileList[idx]
+                    // ИСПРАВЛЕНО: Range-литерал 0..<count
+                    ForEach(0..<profiles.count, id: \.self) { idx in
+                        let profile = profiles[idx]
                         let active = obd.activeProfile == profile
                         Button { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { obd.setProfile(profile) } } label: {
                             Text(profile.rawValue).font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 9)
