@@ -1,19 +1,7 @@
 import Foundation
 import Combine
 
-// Extension добавляет свойства, которых не хватает в BluetoothOBDManager:
-//   • batteryTestResult — текст для карточки «Тест генератора и АКБ»
-//   • overheatThreshold  — порог перегрева ОЖ (Binding<Double> для Slider)
-//   • autoReconnect      — тумблер автопереподключения BLE (Binding<Bool>)
-//   • history            — массив сэмплов для графиков (Chart)
-//
-// ВАЖНО: если в вашем BluetoothOBDManager уже есть подобные свойства
-// (например batteryStatus / overheatTemp / reconnect), удалите этот extension
-// и переименуйте вызовы в DashboardView под существующие имена.
-
 extension BluetoothOBDManager {
-
-    // MARK: - Ключи UserDefaults
 
     private static let overheatThresholdKey = "vazdrive.overheatThreshold"
     private static let autoReconnectKey     = "vazdrive.autoReconnect"
@@ -36,7 +24,7 @@ extension BluetoothOBDManager {
         return String(format: "Перенапряжение: %.1f В — проверьте регулятор", v)
     }
 
-    // MARK: - Порог перегрева ОЖ (Binding<Double>)
+    // MARK: - Порог перегрева ОЖ
 
     var overheatThreshold: Double {
         get { (UserDefaults.standard.object(forKey: Self.overheatThresholdKey) as? Double) ?? 98.0 }
@@ -46,7 +34,7 @@ extension BluetoothOBDManager {
         }
     }
 
-    // MARK: - Автопереподключение BLE (Binding<Bool>)
+    // MARK: - Автопереподключение BLE
 
     var autoReconnect: Bool {
         get {
@@ -59,9 +47,13 @@ extension BluetoothOBDManager {
         }
     }
 
-    // MARK: - История для графиков (Chart)
+    // MARK: - Время работы двигателя (PID 011F). Пока источника нет — nil,
+    // карточка «Время работы (011F)» покажет «—».
 
-    /// Один сэмпл телеметрии для графиков.
+    var runTimeSec: Int? { nil }
+
+    // MARK: - История для графиков Chart
+
     struct ChartSample: Identifiable {
         let id = UUID()
         let time: Date
@@ -69,9 +61,5 @@ extension BluetoothOBDManager {
         let rpm: Double
     }
 
-    /// Пока возвращает пустую историю — карточка «Графики ОЖ и оборотов»
-    /// отрисуется только когда массив не пуст. Чтобы графики заработали,
-    /// перенесите это свойство внутрь BluetoothOBDManager и наполняйте
-    /// его при каждом обновлении данных (в updateFromPID или аналоге).
     var history: [ChartSample] { [] }
 }
