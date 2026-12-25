@@ -434,7 +434,7 @@ struct DashboardView: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 6) {
-                    ForEach(DriveProfile.allCases, id: \.self) { profile in
+                    ForEach(Array(DriveProfile.allCases), id: \.rawValue) { profile in
                         let active = obd.activeProfile == profile
                         Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) { obd.setProfile(profile) }
@@ -825,7 +825,7 @@ struct DashboardView: View {
                 }
 
                 HStack(spacing: 6) {
-                    ForEach(DriveProfile.allCases, id: \.self) { profile in
+                    ForEach(Array(DriveProfile.allCases), id: \.rawValue) { profile in
                         let active = obd.activeProfile == profile
                         Button { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { obd.setProfile(profile) } } label: {
                             Text(profile.rawValue).font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 9)
@@ -1133,7 +1133,7 @@ struct DashboardView: View {
                     HStack {
                         Text("ТЕСТ ГЕНЕРАТОРА И АКБ").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Запустить тест") { obd.startBatteryTest() }
+                        Button("Запустить тест") { obd.sendRawCommand("ATRV") }
                             .font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
                     }
                     Text(obd.batteryTestResult).font(.system(size: 12, weight: .medium))
@@ -1226,7 +1226,7 @@ struct DashboardView: View {
                     Divider()
                     settingRow("Консоль ELM327", detail: "Лог и ручные AT-команды", icon: "terminal") { showConsole = true }
                     Divider()
-                    settingRow("Экспорт CSV лога", detail: "Скопировать телеметрию в буфер", icon: "doc.on.doc") { UIPasteboard.general.string = "time,rpm,coolant\n" + obd.history.map { "\($0.time),\($0.rpm),\($0.coolant)" }.joined(separator: "\n") }
+                    settingRow("Экспорт CSV лога", detail: "Скопировать телеметрию в буфер", icon: "doc.on.doc") { UIPasteboard.general.string = "status,rpm,coolant,speed\n\(obd.statusText),\(obd.rpm ?? 0),\(obd.coolant ?? 0),\(obd.speedKmh ?? 0)" }
                 }.padding(.horizontal, 15).flatCard(cornerRadius: 22)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("ПОРОГИ ТРЕВОГ").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
