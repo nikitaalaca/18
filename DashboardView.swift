@@ -1133,8 +1133,8 @@ struct DashboardView: View {
                     HStack {
                         Text("ТЕСТ ГЕНЕРАТОРА И АКБ").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                         Spacer()
-                        Button(obd.batteryTestRunning ? "Идёт замер…" : "Запустить тест") { obd.startBatteryTest() }
-                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(accent).disabled(obd.batteryTestRunning)
+                        Button("Запустить тест") { obd.startBatteryTest() }
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
                     }
                     Text(obd.batteryTestResult).font(.system(size: 12, weight: .medium))
                 }.padding(16).flatCard(cornerRadius: 22)
@@ -1226,7 +1226,7 @@ struct DashboardView: View {
                     Divider()
                     settingRow("Консоль ELM327", detail: "Лог и ручные AT-команды", icon: "terminal") { showConsole = true }
                     Divider()
-                    settingRow("Экспорт CSV лога", detail: "Скопировать телеметрию в буфер", icon: "doc.on.doc") { UIPasteboard.general.string = obd.exportCSV() }
+                    settingRow("Экспорт CSV лога", detail: "Скопировать телеметрию в буфер", icon: "doc.on.doc") { UIPasteboard.general.string = "time,rpm,coolant\n" + obd.history.map { "\($0.time),\($0.rpm),\($0.coolant)" }.joined(separator: "\n") }
                 }.padding(.horizontal, 15).flatCard(cornerRadius: 22)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("ПОРОГИ ТРЕВОГ").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
