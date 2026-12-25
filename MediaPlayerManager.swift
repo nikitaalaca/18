@@ -27,10 +27,7 @@ final class MediaPlayerManager: ObservableObject {
     }
 
     deinit {
-        if isObserving {
-            player.endGeneratingPlaybackNotifications()
-            NotificationCenter.default.removeObserver(self)
-        }
+        NotificationCenter.default.removeObserver(self)
     }
 
     func openYandexMusic(path: String = "") {
@@ -110,6 +107,7 @@ final class MediaPlayerManager: ObservableObject {
             title = "Яндекс Музыка"
             artist = "Откройте приложение или Мою волну"
             artwork = nil
+            isPlaying = false
             return
         }
         isPlaying = (player.playbackState == .playing)

@@ -1,10 +1,6 @@
 import SwiftUI
+import QuartzCore
 
-/// Полноценный цифровой HUD / щиток приборов VAZ DRIVE v7 в стиле спортивной приборной панели:
-/// - Левая шкала: скорость 0–220 км/ч (OBD 010D) с делениями, оранжевым прогрессом и запасом хода.
-/// - Центр: силуэт авто вид сверху с реальными показателями ЭБУ (ОЖ, бортсеть, дроссель, MAP) и GPS-скоростью.
-/// - Правая шкала: тахометр 0–8 ×1000 RPM с красной зоной 6–8, крупной передачей, активным профилем и температурой ОЖ.
-/// - Поддержка зеркального режима для проекции на лобовое стекло и переключения DEMO прямо с экрана HUD.
 struct HUDClusterView: View {
     @EnvironmentObject private var obd: BluetoothOBDManager
     @EnvironmentObject private var gps: GPSLocationManager
@@ -18,54 +14,64 @@ struct HUDClusterView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let isLandscape = geo.size.width > geo.size.height
+            let w = geo.size.width
+            let h = geo.size.height
+            let isLandscape = w > h
+
+            let gaugeSize: CGFloat = isLandscape
+                ? min(h * 0.66, w * 0.30, 320)
+                : min(w * 0.43, h * 0.32, 220)
+
             ZStack {
                 bg.ignoresSafeArea()
                 HUDTopographicBackground()
                     .opacity(0.22)
                     .ignoresSafeArea()
 
-                VStack(spacing: isLandscape ? 8 : 14) {
+                VStack(spacing: isLandscape ? 6 : 14) {
                     topHeader
-                        .padding(.horizontal, 18)
-                        .padding(.top, isLandscape ? 8 : 12)
+                        .padding(.horizontal, isLandscape ? 16 : 14)
+                        .padding(.top, isLandscape ? 6 : 12)
+
+                    Spacer(minLength: 0)
 
                     if isLandscape {
-                        HStack(alignment: .center, spacing: 14) {
-                            speedGauge(size: min(geo.size.height * 0.72, geo.size.width * 0.31))
-                            centerCarTelemetry(compact: true)
-                                .frame(maxWidth: geo.size.width * 0.28)
-                            rpmGauge(size: min(geo.size.height * 0.72, geo.size.width * 0.31))
+                        HStack(alignment: .center, spacing: max(8, w * 0.02)) {
+                            speedGauge(size: gaugeSize)
+                            centerCarTelemetry(compact: true, availableWidth: min(w * 0.28, 260), availableHeight: gaugeSize)
+                                .frame(maxWidth: min(w * 0.29, 270))
+                            rpmGauge(size: gaugeSize)
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 12)
                     } else {
-                        VStack(spacing: 14) {
-                            HStack(spacing: 12) {
-                                speedGauge(size: min(geo.size.width * 0.44, 190))
-                                rpmGauge(size: min(geo.size.width * 0.44, 190))
+                        VStack(spacing: 16) {
+                            HStack(spacing: 10) {
+                                speedGauge(size: gaugeSize)
+                                rpmGauge(size: gaugeSize)
                             }
-                            centerCarTelemetry(compact: false)
+                            centerCarTelemetry(compact: false, availableWidth: w - 28, availableHeight: h * 0.30)
                         }
                         .padding(.horizontal, 14)
                     }
 
+                    Spacer(minLength: 0)
+
                     bottomStatusStrip
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, isLandscape ? 8 : 14)
+                        .padding(.horizontal, isLandscape ? 18 : 16)
+                        .padding(.bottom, isLandscape ? 6 : 12)
                 }
                 .scaleEffect(x: mirrored ? -1 : 1, y: 1)
             }
         }
         .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
         .onAppear {
             gps.requestAndStart()
         }
     }
 
-    // MARK: - Top Header
-
     private var topHeader: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(obd.isConnected ? Color.green : (obd.isDemoMode ? orange : Color.gray))
@@ -73,6 +79,7 @@ struct HUDClusterView: View {
                 Text(obd.isConnected ? "OBD LIVE" : (obd.isDemoMode ? "DEMO M73" : "OFFLINE"))
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
@@ -82,15 +89,18 @@ struct HUDClusterView: View {
                 Text("\(Int(iat))°C")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.75))
+                    .lineLimit(1)
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             Text(obd.isOverheating ? "ПЕРЕГРЕВ ОЖ" : (obd.isVoltageAlert ? "НАПРЯЖЕНИЕ!" : "ВАЗ 2114 · M73"))
                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle((obd.isOverheating || obd.isVoltageAlert) ? redline : .white.opacity(0.7))
+                .foregroundStyle((obd.isOverheating || obd.isVoltageAlert) ? redline : .white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
 
-            Spacer()
+            Spacer(minLength: 4)
 
             Button {
                 obd.toggleDemoMode()
@@ -102,31 +112,29 @@ struct HUDClusterView: View {
                     .padding(.vertical, 6)
                     .background(obd.isDemoMode ? orange : Color.white.opacity(0.10), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HUDPressScaleStyle())
 
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { mirrored.toggle() }
             } label: {
-                Image(systemName: "rectangle.portrait.and.arrow.right.and.arrow.left")
-                    .font(.system(size: 13, weight: .semibold))
+                Image(systemName: "arrow.left.and.right")
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(mirrored ? orange : .white)
-                    .padding(8)
-                    .background(Color.white.opacity(0.10), in: Circle())
+                    .frame(width: 30, height: 30)
+                    .background(Color.white.opacity(mirrored ? 0.20 : 0.10), in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HUDPressScaleStyle())
 
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(8)
+                    .frame(width: 30, height: 30)
                     .background(Color.white.opacity(0.10), in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HUDPressScaleStyle())
         }
     }
-
-    // MARK: - Left Gauge: Speed 0-220
 
     private func speedGauge(size: CGFloat) -> some View {
         let speed = max(0, min(obd.speedKmh ?? gps.speedKmh, 220))
@@ -134,21 +142,25 @@ struct HUDClusterView: View {
         let rangeText = obd.estimatedRangeKm.map { "\($0) км" } ?? "—"
 
         return ZStack {
-            // Track
             Circle()
                 .trim(from: 0.0, to: 0.75)
                 .stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: size * 0.085, lineCap: .butt))
                 .rotationEffect(.degrees(135))
 
-            // Active orange arc
-            Circle()
-                .trim(from: 0.0, to: 0.75 * progress)
-                .stroke(orange, style: StrokeStyle(lineWidth: size * 0.085, lineCap: .butt))
-                .rotationEffect(.degrees(135))
-                .animation(.easeOut(duration: 0.18), value: progress)
+            TemporalGaugeArcAndNeedle(
+                progress: progress,
+                size: size,
+                color: orange,
+                lineWidth: size * 0.085
+            )
 
-            // Ticks 0...220
-            GaugeTicksView(steps: 44, majorEvery: 4, labels: stride(from: 0, through: 220, by: 20).map { "\($0)" }, size: size, redlineFrom: nil)
+            GaugeTicksView(
+                steps: 44,
+                majorEvery: 4,
+                labels: stride(from: 0, through: 220, by: 20).map { "\($0)" },
+                size: size,
+                redlineFrom: nil
+            )
 
             VStack(spacing: 2) {
                 Text("\(Int(speed.rounded()))")
@@ -167,13 +179,11 @@ struct HUDClusterView: View {
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.85))
                 }
-                .padding(.top, size * 0.07)
+                .padding(.top, size * 0.06)
             }
         }
         .frame(width: size, height: size)
     }
-
-    // MARK: - Right Gauge: Tachometer 0-8 x1000 RPM
 
     private func rpmGauge(size: CGFloat) -> some View {
         let rpmVal = max(0, min(obd.rpm ?? 0, 8000))
@@ -181,27 +191,30 @@ struct HUDClusterView: View {
         let coolantText = obd.coolant.map { "\(Int($0))°C" } ?? "—"
 
         return ZStack {
-            // Track
             Circle()
                 .trim(from: 0.0, to: 0.75)
                 .stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: size * 0.085, lineCap: .butt))
                 .rotationEffect(.degrees(135))
 
-            // Active orange/red arc
-            Circle()
-                .trim(from: 0.0, to: 0.75 * progress)
-                .stroke(rpmVal >= 6000 ? redline : orange, style: StrokeStyle(lineWidth: size * 0.085, lineCap: .butt))
-                .rotationEffect(.degrees(135))
-                .animation(.easeOut(duration: 0.16), value: progress)
+            TemporalGaugeArcAndNeedle(
+                progress: progress,
+                size: size,
+                color: rpmVal >= 6000 ? redline : orange,
+                lineWidth: size * 0.085
+            )
 
-            // Redline accent band (6..8)
             Circle()
                 .trim(from: 0.75 * 0.75, to: 0.75)
                 .stroke(redline.opacity(0.75), style: StrokeStyle(lineWidth: size * 0.02, lineCap: .butt))
                 .rotationEffect(.degrees(135))
 
-            // Ticks 0...8
-            GaugeTicksView(steps: 40, majorEvery: 5, labels: (0...8).map { "\($0)" }, size: size, redlineFrom: 30)
+            GaugeTicksView(
+                steps: 40,
+                majorEvery: 5,
+                labels: (0...8).map { "\($0)" },
+                size: size,
+                redlineFrom: 30
+            )
 
             VStack(spacing: 2) {
                 Text(obd.estimatedGear)
@@ -210,6 +223,8 @@ struct HUDClusterView: View {
                 Text(obd.activeProfile.rawValue)
                     .font(.system(size: size * 0.072, weight: .semibold, design: .rounded))
                     .foregroundStyle(orange)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 HStack(spacing: 4) {
                     Image(systemName: "thermometer.medium")
                         .font(.system(size: size * 0.055))
@@ -219,30 +234,30 @@ struct HUDClusterView: View {
                         .monospacedDigit()
                         .foregroundStyle(obd.isOverheating ? redline : .white.opacity(0.85))
                 }
-                .padding(.top, size * 0.07)
+                .padding(.top, size * 0.06)
             }
         }
         .frame(width: size, height: size)
     }
 
-    // MARK: - Center Car Silhouette + Real OBD Telemetry
-
-    private func centerCarTelemetry(compact: Bool) -> some View {
+    private func centerCarTelemetry(compact: Bool, availableWidth: CGFloat, availableHeight: CGFloat) -> some View {
         let voltText = (obd.voltage ?? obd.adapterVoltage).map { String(format: "%.1fV", $0) } ?? "—"
         let throttleText = obd.throttlePct.map { "\(Int($0))%" } ?? "—"
         let mapText = obd.mapKpa.map { "\(Int($0))" } ?? "—"
         let mafText = obd.mafGs.map { String(format: "%.1f", $0) } ?? "—"
+        let carW = compact ? min(54, max(40, availableWidth * 0.24)) : 70
+        let carH = compact ? min(108, max(82, availableHeight * 0.56)) : 134
 
-        return HStack(spacing: compact ? 8 : 14) {
-            VStack(spacing: compact ? 18 : 22) {
-                sideMetric(value: voltText, unit: "бортсеть", alert: obd.isVoltageAlert)
-                sideMetric(value: throttleText, unit: "дроссель", alert: false)
+        return HStack(spacing: compact ? 6 : 14) {
+            VStack(spacing: compact ? 16 : 22) {
+                sideMetric(value: voltText, unit: "бортсеть", alert: obd.isVoltageAlert, compact: compact)
+                sideMetric(value: throttleText, unit: "дроссель", alert: false, compact: compact)
             }
             .frame(maxWidth: .infinity)
 
             VStack(spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    RoundedRectangle(cornerRadius: carW * 0.45, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [Color.white.opacity(0.28), Color.white.opacity(0.08), Color.white.opacity(0.20)],
@@ -250,26 +265,25 @@ struct HUDClusterView: View {
                                 endPoint: .bottom
                             )
                         )
-                        .frame(width: compact ? 58 : 74, height: compact ? 112 : 140)
+                        .frame(width: carW, height: carH)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            RoundedRectangle(cornerRadius: carW * 0.45, style: .continuous)
                                 .stroke(Color.white.opacity(0.35), lineWidth: 1)
                         )
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: carW * 0.25, style: .continuous)
                         .fill(Color.black.opacity(0.65))
-                        .frame(width: compact ? 42 : 54, height: compact ? 54 : 68)
+                        .frame(width: carW * 0.72, height: carH * 0.48)
                         .offset(y: -4)
-                    Image(systemName: "car.top.door.front.left.and.front.right.and.rear.left.and.rear.right.open")
-                        .opacity(0)
                 }
                 Text("GPS \(Int(gps.speedKmh))")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
             }
 
-            VStack(spacing: compact ? 18 : 22) {
-                sideMetric(value: mapText, unit: "MAP кПа", alert: false)
-                sideMetric(value: mafText, unit: "MAF г/с", alert: false)
+            VStack(spacing: compact ? 16 : 22) {
+                sideMetric(value: mapText, unit: "MAP кПа", alert: false, compact: compact)
+                sideMetric(value: mafText, unit: "MAF г/с", alert: false, compact: compact)
             }
             .frame(maxWidth: .infinity)
         }
@@ -285,19 +299,20 @@ struct HUDClusterView: View {
         )
     }
 
-    private func sideMetric(value: String, unit: String, alert: Bool) -> some View {
+    private func sideMetric(value: String, unit: String, alert: Bool, compact: Bool) -> some View {
         VStack(spacing: 1) {
             Text(value)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.system(size: compact ? 15 : 17, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(alert ? redline : .white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Text(unit)
-                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .font(.system(size: compact ? 9 : 10, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.50))
+                .lineLimit(1)
         }
     }
-
-    // MARK: - Bottom Status Strip
 
     private var bottomStatusStrip: some View {
         HStack {
@@ -308,6 +323,7 @@ struct HUDClusterView: View {
                 Text(obd.dtcCodes.isEmpty ? "Ошибок нет" : "Ошибок: \(obd.dtcCodes.count)")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(obd.dtcCodes.isEmpty ? .white.opacity(0.6) : orange)
+                    .lineLimit(1)
             }
 
             Spacer()
@@ -316,6 +332,7 @@ struct HUDClusterView: View {
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
 
             Spacer()
 
@@ -323,11 +340,113 @@ struct HUDClusterView: View {
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
         }
     }
 }
 
-// MARK: - Gauge Ticks & Labels
+private struct HUDPressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.90 : 1.0)
+            .opacity(configuration.isPressed ? 0.82 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.65), value: configuration.isPressed)
+    }
+}
+
+private struct TemporalGaugeArcAndNeedle: View {
+    let progress: Double
+    let size: CGFloat
+    let color: Color
+    let lineWidth: CGFloat
+
+    @State private var displayedProgress: Double = 0
+    @State private var trailProgress: [Double] = []
+    @State private var velocity: Double = 0
+    @State private var lastTimestamp: CFTimeInterval?
+
+    private let trailCount = 5
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { context in
+            let now = context.date.timeIntervalSinceReferenceDate
+            let clamped = max(0, min(1, displayedProgress))
+            let velIntensity = min(1.0, abs(velocity) * 2.4)
+            let stretch = 1.0 + min(0.18, abs(velocity) * 0.35)
+
+            ZStack {
+                ForEach(Array(trailProgress.enumerated()), id: \.offset) { idx, past in
+                    let p = max(0, min(1, past))
+                    let factor = Double(idx + 1) / Double(trailCount + 1)
+                    let angle = 135.0 + 270.0 * p
+
+                    Circle()
+                        .trim(from: max(0, 0.75 * p - 0.06 * velIntensity), to: 0.75 * p)
+                        .stroke(
+                            color.opacity(0.28 * factor * velIntensity),
+                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt)
+                        )
+                        .rotationEffect(.degrees(135))
+                        .blur(radius: CGFloat(trailCount - idx) * 1.15)
+
+                    Capsule()
+                        .fill(color.opacity(0.32 * factor * velIntensity))
+                        .frame(width: max(2.5, size * 0.016), height: size * 0.115)
+                        .offset(y: -size * 0.49)
+                        .rotationEffect(.degrees(angle + 90))
+                        .blur(radius: CGFloat(trailCount - idx) * 0.9)
+                }
+
+                Circle()
+                    .trim(from: 0.0, to: 0.75 * clamped)
+                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
+                    .rotationEffect(.degrees(135))
+
+                let mainAngle = 135.0 + 270.0 * clamped
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: max(2.5, size * 0.016), height: size * 0.115)
+                    .scaleEffect(x: stretch, y: 1.0)
+                    .shadow(color: color.opacity(0.75), radius: 4 + CGFloat(velIntensity * 6))
+                    .offset(y: -size * 0.49)
+                    .rotationEffect(.degrees(mainAngle + 90))
+            }
+            .onChange(of: context.date) { _, _ in
+                advance(now: now)
+            }
+        }
+        .onAppear {
+            let p = max(0, min(1, progress))
+            displayedProgress = p
+            trailProgress = Array(repeating: p, count: trailCount)
+        }
+    }
+
+    private func advance(now: CFTimeInterval) {
+        let dt: Double
+        if let prev = lastTimestamp {
+            dt = min(0.05, max(1.0 / 120.0, now - prev))
+        } else {
+            dt = 1.0 / 60.0
+        }
+        lastTimestamp = now
+
+        let target = max(0, min(1, progress))
+        let delta = target - displayedProgress
+        let followAlpha = 1.0 - exp(-dt * 18.0)
+        let step = delta * followAlpha
+
+        let instantVel = dt > 0 ? (step / dt) : 0
+        let velAlpha = 1.0 - exp(-dt * 10.0)
+        velocity += (instantVel - velocity) * velAlpha
+
+        displayedProgress += step
+        trailProgress.append(displayedProgress)
+        if trailProgress.count > trailCount {
+            trailProgress.removeFirst()
+        }
+    }
+}
 
 private struct GaugeTicksView: View {
     let steps: Int
@@ -369,8 +488,6 @@ private struct GaugeTicksView: View {
         .frame(width: size, height: size)
     }
 }
-
-// MARK: - Subtle Topographic Background
 
 private struct HUDTopographicBackground: View {
     var body: some View {
