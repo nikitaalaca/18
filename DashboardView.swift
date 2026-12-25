@@ -434,8 +434,8 @@ struct DashboardView: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 6) {
-                    // ИСПРАВЛЕНО: убрана обёртка Array(...) — ForEach напрямую принимает коллекцию
-                    ForEach(DriveProfile.allCases, id: \.rawValue) { profile in
+                    // ИСПРАВЛЕНО: id: \.self (требует DriveProfile: Hashable — автоматически для raw-value enum)
+                    ForEach(DriveProfile.allCases, id: \.self) { profile in
                         let active = obd.activeProfile == profile
                         Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) { obd.setProfile(profile) }
@@ -826,8 +826,8 @@ struct DashboardView: View {
                 }
 
                 HStack(spacing: 6) {
-                    // ИСПРАВЛЕНО: убрана обёртка Array(...) — ForEach напрямую принимает коллекцию
-                    ForEach(DriveProfile.allCases, id: \.rawValue) { profile in
+                    // ИСПРАВЛЕНО: id: \.self (требует DriveProfile: Hashable — автоматически для raw-value enum)
+                    ForEach(DriveProfile.allCases, id: \.self) { profile in
                         let active = obd.activeProfile == profile
                         Button { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { obd.setProfile(profile) } } label: {
                             Text(profile.rawValue).font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 9)
