@@ -60,7 +60,9 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
 
     // Расширенный набор PID (15+ параметров)
     @Published var rpm: Double?
-    @Published var speedKmh: Double?
+    @Published var speedKmh: Double? {
+        didSet { updateZeroToHundred() }
+    }
     @Published var coolant: Double?
     @Published var voltage: Double?
     @Published var adapterVoltage: Double?
@@ -90,6 +92,15 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
     @Published var tripMaxSpeedKmh: Double = 0.0
     @Published var tripFuelUsedL: Double = 0.0
     @Published var tripHistory: [TripLogEntry] = []
+    @Published var tripMaxRpm: Double = 0
+    @Published var tripMaxCoolant: Double = 0
+    @Published var tripMinVoltage: Double = 99
+    @Published var history: [ChartSample] = []
+
+    // Замер разгона 0–100
+    @Published var zeroToHundredRunning = false
+    @Published var zeroToHundredResult: Double?
+    private var zeroToHundredStart: Date?
     @Published var maintenanceItems: [MaintenanceItem] = []
 
     // Тест генератора и АКБ
@@ -270,6 +281,38 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
         case 64..<92: return "3"
         case 92..<140: return "2"
         default: return "1"
+        }
+    }
+
+    // MARK: - Профиль и разгон
+
+    func setProfile(_ profile: DriveProfile) {
+        activeProfile = profile
+        if isConnected { startPollingLoop() }
+    }
+
+    func toggleZeroToHundred() {
+        zeroToHundredRunning.toggle()
+        zeroToHundredStart = nil
+        if zeroToHundredRunning { zeroToHundredResult = nil }
+    }
+
+    // Отсчёт идёт с момента трогания до 100 км/ч
+    private func updateZeroToHundred() {
+        guard zeroToHundredRunning, let spd = speedKmh else { return }
+        if spd < 1 {
+            zeroToHundredStart = nil
+            return
+        }
+        guard let start = zeroToHundredStart else {
+            // Старт только с малой скорости
+            if spd <= 10 { zeroToHundredStart = Date() }
+            return
+        }
+        if spd >= 100 {
+            zeroToHundredResult = Date().timeIntervalSince(start)
+            zeroToHundredRunning = false
+            zeroToHundredStart = nil
         }
     }
 
@@ -716,6 +759,9 @@ private func extractBytes(from hex: String) -> [UInt8] {
     }
 
     private func evaluateAlerts() {
+        tripMaxRpm = max(tripMaxRpm, rpm ?? 0)
+        tripMaxCoolant = max(tripMaxCoolant, coolant ?? 0)
+        if let volts = voltage ?? adapterVoltage { tripMinVoltage = min(tripMinVoltage, volts) }
         isOverheating = (coolant ?? 0) >= 105.0
         let v = voltage ?? adapterVoltage ?? 13.8
         isVoltageAlert = v < 12.1 || v > 15.1
@@ -776,6 +822,10 @@ private func extractBytes(from hex: String) -> [UInt8] {
             let now = Date()
             let dt = now.timeIntervalSince(self.lastTripTick ?? now)
             self.lastTripTick = now
+            if let c = self.coolant, let r = self.rpm {
+                self.history.append(ChartSample(time: now, coolant: c, rpm: r))
+                if self.history.count > 120 { self.history.removeFirst() }
+            }
             guard let spd = self.speedKmh, spd > 1.0 else { return }
             let deltaKm = spd * (dt / 3600.0)
             self.tripDistanceKm += deltaKm

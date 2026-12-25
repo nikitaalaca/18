@@ -47,9 +47,9 @@ extension BluetoothOBDManager {
         }
     }
 
-    // MARK: - Время работы двигателя (PID 011F). Пока источника нет — nil.
+    // MARK: - Время работы двигателя (PID 011F)
 
-    var runTimeSec: Int? { nil }
+    var runTimeSec: Int? { runtimeSec }
 
     // MARK: - История для графиков Chart
 
@@ -60,13 +60,20 @@ extension BluetoothOBDManager {
         let rpm: Double
     }
 
-    var history: [ChartSample] { [] }
+    // MARK: - Статистика поездки
 
-    // MARK: - Сброс статистики поездки (заглушка)
-    // Если в BluetoothOBDManager есть сеттеры для trip* — раскомментируйте тело.
-    // Пока просто уведомляем UI, чтобы кнопка не падала и не была пустой.
+    var tripMaxSpeed: Double { tripMaxSpeedKmh }
+
+    var fuelTrimSummary: String {
+        guard let s = stftPct, let l = ltftPct else { return "Нет данных" }
+        return String(format: "%+.1f%%", s + l)
+    }
 
     func resetTripStats() {
-        objectWillChange.send()
+        resetTrip()
+        tripMaxRpm = 0
+        tripMaxCoolant = 0
+        tripMinVoltage = 99
+        history.removeAll()
     }
 }
