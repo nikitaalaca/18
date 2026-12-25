@@ -99,6 +99,13 @@ struct DashboardView: View {
     }
     private let carPlayOrange = Color(red: 1.0, green: 0.34, blue: 0.08)
 
+    // ИСПРАВЛЕНО: итерируемся по индексам [DriveProfile].indices — тип Element = Int,
+    // он Hashable всегда. Требований к DriveProfile (Hashable/Equatable) ForEach
+    // больше не предъявляет.
+    private var driveProfileList: [DriveProfile] {
+        Array(DriveProfile.allCases)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let isLandscape = geo.size.width > geo.size.height
@@ -434,8 +441,9 @@ struct DashboardView: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 6) {
-                    // ИСПРАВЛЕНО: id: \.self (требует DriveProfile: Hashable — автоматически для raw-value enum)
-                    ForEach(DriveProfile.allCases, id: \.self) { profile in
+                    // ИСПРАВЛЕНО: итерация по индексам — DriveProfile не обязан быть Hashable
+                    ForEach(driveProfileList.indices, id: \.self) { idx in
+                        let profile = driveProfileList[idx]
                         let active = obd.activeProfile == profile
                         Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) { obd.setProfile(profile) }
@@ -826,8 +834,9 @@ struct DashboardView: View {
                 }
 
                 HStack(spacing: 6) {
-                    // ИСПРАВЛЕНО: id: \.self (требует DriveProfile: Hashable — автоматически для raw-value enum)
-                    ForEach(DriveProfile.allCases, id: \.self) { profile in
+                    // ИСПРАВЛЕНО: итерация по индексам — DriveProfile не обязан быть Hashable
+                    ForEach(driveProfileList.indices, id: \.self) { idx in
+                        let profile = driveProfileList[idx]
                         let active = obd.activeProfile == profile
                         Button { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { obd.setProfile(profile) } } label: {
                             Text(profile.rawValue).font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 9)
