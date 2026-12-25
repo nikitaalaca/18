@@ -1200,16 +1200,36 @@ struct DashboardView: View {
                     if obd.dtcCodes.isEmpty {
                         Text("Ошибок не обнаружено").font(.system(size: 12)).foregroundStyle(.secondary)
                     } else {
-                        ForEach(obd.dtcCodes) { item in
+                        ForEach(obd.dtcCodes, id: \.self) { code in
                             HStack(alignment: .top) {
-                                Text(item.code).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(.orange)
-                                Text(item.description).font(.system(size: 12))
+                                Text(code).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(.orange)
+                                Text(dtcDescription(code)).font(.system(size: 12))
                             }
                         }
                     }
                 }.padding(16).flatCard(cornerRadius: 22)
             }.padding(.horizontal, 14).padding(.bottom, 24)
         }
+    }
+
+    private func dtcDescription(_ code: String) -> String {
+        let known = [
+            "P0102": "Низкий сигнал датчика расхода воздуха",
+            "P0103": "Высокий сигнал датчика расхода воздуха",
+            "P0117": "Низкий сигнал датчика температуры ОЖ",
+            "P0118": "Высокий сигнал датчика температуры ОЖ",
+            "P0122": "Низкий сигнал датчика дросселя",
+            "P0123": "Высокий сигнал датчика дросселя",
+            "P0130": "Неисправность датчика кислорода",
+            "P0171": "Бедная смесь",
+            "P0172": "Богатая смесь",
+            "P0300": "Случайные пропуски зажигания",
+            "P0335": "Неисправность датчика коленвала",
+            "P0420": "Низкая эффективность катализатора",
+            "P0562": "Низкое напряжение бортсети",
+            "P0563": "Высокое напряжение бортсети"
+        ]
+        return known[code] ?? "Смотрите расшифровку по коду"
     }
 
     private var settings: some View {
