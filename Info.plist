@@ -22,9 +22,9 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSApplicationQueriesSchemes</key>
     <array>
-        <string>yandexmusic</string>
-        <string>yandexmaps</string>
-        <string>yandexnavi</string>
+        <string>youtubemusic</string>
+        <string>comgooglemaps</string>
+        <string>googleassistant</string>
         <string>dgis</string>
         <string>maps</string>
     </array>

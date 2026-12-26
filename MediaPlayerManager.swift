@@ -6,14 +6,14 @@ import Combine
 @MainActor
 final class MediaPlayerManager: ObservableObject {
     enum SourceProvider: String, CaseIterable, Identifiable {
-        case yandexMusic = "Яндекс Музыка"
+        case youtubeMusic = "YouTube Music"
         case systemMusic = "Apple Music"
         var id: String { rawValue }
     }
 
-    @Published var provider: SourceProvider = .yandexMusic
-    @Published var title = "Яндекс Музыка"
-    @Published var artist = "Быстрый запуск треков и Моей волны"
+    @Published var provider: SourceProvider = .youtubeMusic
+    @Published var title = "YouTube Music"
+    @Published var artist = "Быстрый запуск треков и подборок"
     @Published var isPlaying = false
     @Published var artwork: UIImage?
     @Published var authStatusText = "Внешнее приложение (URL-схема)"
@@ -30,13 +30,13 @@ final class MediaPlayerManager: ObservableObject {
         NotificationCenter.default.removeObserver(self)
     }
 
-    func openYandexMusic(path: String = "") {
-        let rawScheme = "yandexmusic://\(path)"
+    func openYouTubeMusic(path: String = "") {
+        let rawScheme = "youtubemusic://\(path)"
         if let url = URL(string: rawScheme), UIApplication.shared.canOpenURL(url) {
             UIApplication.shared.open(url)
             return
         }
-        if let webURL = URL(string: "https://music.yandex.ru/\(path)") {
+        if let webURL = URL(string: "https://music.youtube.com/\(path)") {
             UIApplication.shared.open(webURL)
         }
     }
@@ -103,9 +103,9 @@ final class MediaPlayerManager: ObservableObject {
     }
 
     func syncNowPlaying() {
-        if provider == .yandexMusic {
-            title = "Яндекс Музыка"
-            artist = "Откройте приложение или Мою волну"
+        if provider == .youtubeMusic {
+            title = "YouTube Music"
+            artist = "Откройте приложение или свою подборку"
             artwork = nil
             isPlaying = false
             return
@@ -123,7 +123,7 @@ final class MediaPlayerManager: ObservableObject {
     }
 
     func togglePlayPause() {
-        if provider == .yandexMusic { openYandexMusic(); return }
+        if provider == .youtubeMusic { openYouTubeMusic(); return }
         guard isAuthorized else { requestAccessAndRefresh(); return }
         if player.playbackState == .playing { player.pause() }
         else { player.prepareToPlay(); player.play() }
@@ -131,14 +131,14 @@ final class MediaPlayerManager: ObservableObject {
     }
 
     func nextTrack() {
-        if provider == .yandexMusic { openYandexMusic(); return }
+        if provider == .youtubeMusic { openYouTubeMusic(); return }
         guard isAuthorized else { requestAccessAndRefresh(); return }
         player.skipToNextItem()
         syncNowPlaying()
     }
 
     func previousTrack() {
-        if provider == .yandexMusic { openYandexMusic(); return }
+        if provider == .youtubeMusic { openYouTubeMusic(); return }
         guard isAuthorized else { requestAccessAndRefresh(); return }
         player.skipToPreviousItem()
         syncNowPlaying()

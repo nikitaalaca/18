@@ -37,7 +37,7 @@ struct FlatCardStyle: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let fill = scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.88)
+        let fill = scheme == .dark ? Color(red: 0.094, green: 0.094, blue: 0.106).opacity(0.7) : Color.white.opacity(0.75)
         let stroke = scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.07)
         content
             .background(

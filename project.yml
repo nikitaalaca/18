@@ -26,9 +26,9 @@ targets:
         INFOPLIST_KEY_NSAppleMusicUsageDescription: "Управление воспроизведением музыки и отображение текущего трека."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Light
-        INFOPLIST_KEY_LSApplicationQueriesSchemes_0: yandexmusic
-        INFOPLIST_KEY_LSApplicationQueriesSchemes_1: yandexmaps
-        INFOPLIST_KEY_LSApplicationQueriesSchemes_2: yandexnavi
+        INFOPLIST_KEY_LSApplicationQueriesSchemes_0: youtubemusic
+        INFOPLIST_KEY_LSApplicationQueriesSchemes_1: comgooglemaps
+        INFOPLIST_KEY_LSApplicationQueriesSchemes_2: googleassistant
         INFOPLIST_KEY_LSApplicationQueriesSchemes_3: dgis
         INFOPLIST_KEY_LSApplicationQueriesSchemes_4: maps
         CODE_SIGNING_ALLOWED: NO
