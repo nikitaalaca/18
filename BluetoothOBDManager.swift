@@ -501,7 +501,7 @@ final class BluetoothOBDManager: NSObject, ObservableObject {
 
     private func flushQueueIfReady() {
         guard isConnected, let char = writeChar, let peripheral = connectedPeripheral else { return }
-        guard pendingCommand == nil else {
+        if pendingCommand != nil {
             // Защита от зависания очереди при молчании клона ELM327
             if Date().timeIntervalSince(lastCommandSentAt) > 2.2 {
                 pendingCommand = nil
